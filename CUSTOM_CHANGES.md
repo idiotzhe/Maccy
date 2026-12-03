@@ -95,7 +95,33 @@
 
 ---
 
-## 三、本地构建、签名与替换命令
+## 三、日常拉取上游更新的 Git 工作流
+
+本项目已接入上游 `p0deje/Maccy` 的 Git 历史，采用 **双远程 + `rebase` 定制分支** 架构：
+
+- `upstream`：`https://github.com/p0deje/Maccy.git`（原作者上游，已禁用 push）
+- `origin`：`git@github.com:idiotzhe/Maccy.git`（个人 GitHub Fork）
+- `master`：纯净上游镜像分支
+- `custom`：承载所有定制修改的分支
+
+### 一键同步上游并构建部署（推荐）
+
+```bash
+# 拉取上游更新 -> rebase 保留定制修改 -> 跑单测 -> 编译签名 -> 替换 /Applications/Maccy.app
+./scripts/sync_and_build.sh
+
+# 同步构建并同步推送到自己的 GitHub Fork
+./scripts/sync_and_build.sh --push
+
+# 仅本地测试、编译并替换（不同步上游）
+./scripts/sync_and_build.sh --build-only
+```
+
+若 `rebase` 时遇到极少数行冲突，脚本会暂停并提示冲突文件；解决冲突后执行 `git add <文件> && git rebase --continue`，再运行 `./scripts/sync_and_build.sh --build-only` 即可。
+
+---
+
+## 四、手动构建、签名与替换命令
 
 ```bash
 # 1. 运行相关单元测试
