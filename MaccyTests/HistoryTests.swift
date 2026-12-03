@@ -440,6 +440,78 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("Pinned selections paste even when the default action is copy", arguments: [
+      (true, false, NSEvent.ModifierFlags(), true),
+      (false, false, NSEvent.ModifierFlags(), false),
+      (false, true, NSEvent.ModifierFlags(), true),
+      (true, false, NSEvent.ModifierFlags.command, false),
+      (true, false, NSEvent.ModifierFlags.option, true),
+      (true, false, NSEvent.ModifierFlags([.option, .shift]), true)
+    ])
+    func selectionPasteAction(
+      isPinned: Bool,
+      pasteByDefault: Bool,
+      flags: NSEvent.ModifierFlags,
+      shouldPaste: Bool
+    ) {
+      let popup = AppState.shared.popup
+      let savedPin = popup.isPinned
+      let savedPasteByDefault = Defaults[.pasteByDefault]
+      let savedRemoveFormatting = Defaults[.removeFormattingByDefault]
+      defer {
+        popup.isPinned = savedPin
+        Defaults[.pasteByDefault] = savedPasteByDefault
+        Defaults[.removeFormattingByDefault] = savedRemoveFormatting
+      }
+      popup.isPinned = isPinned
+      Defaults[.pasteByDefault] = pasteByDefault
+      Defaults[.removeFormattingByDefault] = false
+      let item = history.add(historyItem("paste target"))
+      var pasteCount = 0
+
+      history.select(item, flags: flags) {
+        // Paste must be requested only after the chosen content reaches the clipboard.
+        #expect(NSPasteboard.general.string(forType: .string) == "paste target")
+        pasteCount += 1
+      }
+
+      #expect(pasteCount == (shouldPaste ? 1 : 0))
+      #expect(popup.isPinned == isPinned)
+      #expect(popup.lastPinnedSelectedItemId == (isPinned ? item.id : nil))
+    }
+
+    @Test("Pinned paste restores previous clipboard without updating history")
+    func pinnedPasteRestoresClipboardAndPreservesHistory() async throws {
+      let popup = AppState.shared.popup
+      let savedPin = popup.isPinned
+      let savedRemoveFormatting = Defaults[.removeFormattingByDefault]
+      defer {
+        popup.isPinned = savedPin
+        Defaults[.removeFormattingByDefault] = savedRemoveFormatting
+      }
+      popup.isPinned = true
+      Defaults[.removeFormattingByDefault] = false
+
+      let first = history.add(historyItem("first item"))
+      let second = history.add(historyItem("second item"))
+      #expect(history.items.map(\.title) == ["second item", "first item"])
+
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString("original clipboard", forType: .string)
+      Clipboard.shared.changeCount = NSPasteboard.general.changeCount
+
+      var pastedText: String?
+      history.select(first, flags: []) {
+        pastedText = NSPasteboard.general.string(forType: .string)
+      }
+
+      #expect(pastedText == "first item")
+      try await Task.sleep(for: .milliseconds(350))
+      #expect(NSPasteboard.general.string(forType: .string) == "original clipboard")
+      #expect(history.items.map(\.title) == ["second item", "first item"])
+      #expect(second.title == "second item")
+    }
+
     private func assertStorageCounts(
       items: Int,
       contents: Int,

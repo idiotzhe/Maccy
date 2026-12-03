@@ -46,7 +46,7 @@ struct MouseMovedViewModifier: ViewModifier {
       let view = NSView(frame: frame)
 
       let options: NSTrackingArea.Options = [
-        .activeInKeyWindow,
+        .activeAlways,
         .inVisibleRect,
         .mouseMoved
       ]

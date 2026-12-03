@@ -37,6 +37,15 @@ class Popup {
     22
   }
 
+  // Retained when the window closes, but deliberately not persisted across launches.
+  var isPinned = false {
+    didSet {
+      if !isPinned {
+        lastPinnedSelectedItemId = nil
+      }
+    }
+  }
+  var lastPinnedSelectedItemId: UUID?
   var needsResize = false
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0
@@ -88,6 +97,16 @@ class Popup {
 
   func close() {
     AppState.shared.appDelegate?.panel.close()  // close() calls reset
+  }
+
+  func prepareForSelection() {
+    guard isPinned else {
+      close()
+      return
+    }
+
+    AppState.shared.appDelegate?.panel.releaseKeyboardFocus()
+    reset()
   }
 
   func isClosed() -> Bool {

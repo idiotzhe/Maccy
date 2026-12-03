@@ -11,3 +11,5 @@
 "Size" = "檔案大小:";
 "CopyExtractedText" = "複製擷取的文字。";
 "EditItem" = "編輯項目";
+"PinWindow" = "視窗置頂";
+"UnpinWindow" = "取消視窗置頂";

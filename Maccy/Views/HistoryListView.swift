@@ -119,14 +119,18 @@ struct HistoryListView: View {
         .onChange(of: scenePhase) {
           if scenePhase == .active {
             searchFocused = true
-            appState.navigator.isKeyboardNavigating = true
-            appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
+            if !appState.popup.isPinned || appState.navigator.leadSelection == nil {
+              appState.navigator.isKeyboardNavigating = true
+              appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
+            }
             appState.preview.enableAutoOpen()
             appState.preview.resetAutoOpenSuppression()
             appState.preview.startAutoOpen()
           } else {
             modifierFlags.flags = []
-            appState.navigator.isKeyboardNavigating = true
+            if !appState.popup.isPinned {
+              appState.navigator.isKeyboardNavigating = true
+            }
             appState.preview.cancelAutoOpen()
           }
         }

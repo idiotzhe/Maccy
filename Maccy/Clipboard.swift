@@ -13,6 +13,10 @@ class Clipboard {
   private let pasteboard = NSPasteboard.general
 
   private var timer: Timer?
+  private var savedPasteboardItems: [[(NSPasteboard.PasteboardType, Data)]]?
+  private var transientPasteChangeCount: Int?
+  private var pasteWorkItem: DispatchWorkItem?
+  private var restoreWorkItem: DispatchWorkItem?
 
   private let dynamicTypePrefix = "dyn."
   private let microsoftSourcePrefix = "com.microsoft.ole.source."
@@ -74,6 +78,7 @@ class Clipboard {
 
   @MainActor
   func copyInMaccy(_ string: String) {
+    cancelPendingRestore()
     pasteboard.clearContents()
     pasteboard.setString(string, forType: .string)
     pasteboard.setString(NSPasteboard.PasteboardType.fromMaccy.rawValue, forType: .source)
@@ -85,6 +90,69 @@ class Clipboard {
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
 
+    cancelPendingRestore()
+    writeToPasteboard(item, removeFormatting: removeFormatting)
+    sync()
+
+    Task {
+      Notifier.notify(body: item.title, sound: .knock)
+      checkForChangesInPasteboard()
+    }
+  }
+
+  @MainActor
+  func pasteTemporarily(
+    _ item: HistoryItem?,
+    removeFormatting: Bool = false,
+    restoreDelay: TimeInterval = 0.25,
+    paste: () -> Void = { Clipboard.shared.paste() }
+  ) {
+    guard let item else { return }
+
+    restoreWorkItem?.cancel()
+    restoreWorkItem = nil
+
+    if savedPasteboardItems == nil || pasteboard.changeCount != transientPasteChangeCount {
+      savedPasteboardItems = snapshotPasteboard()
+    }
+
+    writeToPasteboard(item, removeFormatting: removeFormatting)
+    changeCount = pasteboard.changeCount
+    transientPasteChangeCount = changeCount
+    sync()
+
+    paste()
+
+    let expectedChangeCount = pasteboard.changeCount
+    let workItem = DispatchWorkItem { [weak self] in
+      guard let self, let snapshot = self.savedPasteboardItems else { return }
+      self.savedPasteboardItems = nil
+      self.transientPasteChangeCount = nil
+      self.restoreWorkItem = nil
+      guard self.pasteboard.changeCount == expectedChangeCount else { return }
+      self.restorePasteboard(snapshot)
+    }
+    restoreWorkItem = workItem
+    DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay, execute: workItem)
+  }
+
+  // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
+  func paste() {
+    guard Accessibility.check() else { return }
+
+    // Give WindowServer a brief moment to return keyboard focus to the
+    // frontmost application after the panel closes or releases key status.
+    pasteWorkItem?.cancel()
+    let workItem = DispatchWorkItem { [weak self] in
+      self?.pasteWorkItem = nil
+      self?.postPasteEvent()
+    }
+    pasteWorkItem = workItem
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: workItem)
+  }
+
+  @MainActor
+  private func writeToPasteboard(_ item: HistoryItem, removeFormatting: Bool) {
     pasteboard.clearContents()
     var contents = item.contents
 
@@ -111,18 +179,45 @@ class Clipboard {
 
     pasteboard.setString("", forType: .fromMaccy)
     pasteboard.setString(item.application ?? "", forType: .source)
-    sync()
+  }
 
-    Task {
-      Notifier.notify(body: item.title, sound: .knock)
-      checkForChangesInPasteboard()
+  private func snapshotPasteboard() -> [[(NSPasteboard.PasteboardType, Data)]] {
+    guard let items = pasteboard.pasteboardItems else {
+      return []
+    }
+
+    return items.compactMap { item in
+      let representations: [(NSPasteboard.PasteboardType, Data)] = item.types.compactMap { type in
+        guard let data = item.data(forType: type) else { return nil }
+        return (type, data)
+      }
+      return representations.isEmpty ? nil : representations
     }
   }
 
-  // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
-  func paste() {
-    Accessibility.check()
+  private func restorePasteboard(_ snapshot: [[(NSPasteboard.PasteboardType, Data)]]) {
+    pasteboard.clearContents()
+    if !snapshot.isEmpty {
+      let restoredItems: [NSPasteboardItem] = snapshot.map { representations in
+        let pasteItem = NSPasteboardItem()
+        for (type, data) in representations {
+          pasteItem.setData(data, forType: type)
+        }
+        return pasteItem
+      }
+      pasteboard.writeObjects(restoredItems)
+    }
+    changeCount = pasteboard.changeCount
+  }
 
+  private func cancelPendingRestore() {
+    restoreWorkItem?.cancel()
+    restoreWorkItem = nil
+    savedPasteboardItems = nil
+    transientPasteChangeCount = nil
+  }
+
+  private func postPasteEvent() {
     // Add flag that left/right modifier key has been pressed.
     // See https://github.com/TermiT/Flycut/pull/18 for details.
     let cmdFlag = CGEventFlags(rawValue: UInt64(KeyChord.pasteKeyModifiers.rawValue) | 0x000008)
@@ -307,6 +402,12 @@ class Clipboard {
 
     NSApp.activate(ignoringOtherApps: true)
     NSApp.hide(self)
+
+    if AppState.shared.popup.isPinned,
+       let panel = AppState.shared.appDelegate?.panel, panel.isPresented {
+      NSApp.unhideWithoutActivation()
+      panel.orderFrontRegardless()
+    }
   }
 
   private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {

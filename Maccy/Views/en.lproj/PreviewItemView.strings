@@ -11,3 +11,5 @@
 "ClosePreview" = "Press {previewKey} to hide preview.";
 "CopyExtractedText" = "Copy extracted text.";
 "EditItem" = "Edit item";
+"PinWindow" = "Keep window on top";
+"UnpinWindow" = "Stop keeping window on top";

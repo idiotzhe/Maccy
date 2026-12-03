@@ -1,3 +1,4 @@
+import AppKit
 import Defaults
 import KeyboardShortcuts
 import SwiftUI
@@ -17,6 +18,8 @@ struct ListHeaderView: View {
         Text("Maccy")
           .foregroundStyle(.secondary)
           .padding(.leading, 5)
+          .contentShape(Rectangle())
+          .overlay(WindowDragHandle())
       }
 
       SearchFieldView(placeholder: "search_placeholder", query: $searchQuery)
@@ -31,4 +34,26 @@ struct ListHeaderView: View {
         .offset(y: appState.searchVisible ? 0 : -Popup.itemHeight)
     }
   }
+}
+
+private struct WindowDragHandle: NSViewRepresentable {
+  final class DragNSView: NSView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+      true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+      if let draggable = window as? WindowTitleDraggable {
+        draggable.beginTitleDrag(with: event)
+      } else {
+        window?.performDrag(with: event)
+      }
+    }
+  }
+
+  func makeNSView(context: Context) -> DragNSView {
+    DragNSView()
+  }
+
+  func updateNSView(_ nsView: DragNSView, context: Context) {}
 }

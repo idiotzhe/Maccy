@@ -541,6 +541,74 @@ class MaccyUITests: XCTestCase {
     assertPopupDismissed()
   }
 
+  func testWindowPinPlacementAndOutsideClick() {
+    popUpWithMouse()
+    let pinButton = app.buttons["pin-window"]
+    let previewButton = app.buttons["toggle-preview"]
+    XCTAssertLessThan(pinButton.frame.maxX, previewButton.frame.minX)
+    let unpinnedLabel = pinButton.label
+
+    pinButton.click()
+    XCTAssertNotEqual(pinButton.label, unpinnedLabel)
+    closePopupByClickingOutside()
+    XCTAssertTrue(app.dialogs.firstMatch.exists)
+    XCTAssertTrue(items[copy1].exists)
+
+    pinButton.click()
+    XCTAssertEqual(pinButton.label, unpinnedLabel)
+    closePopupByClickingOutside()
+    assertPopupDismissed()
+  }
+
+  func testPinnedWindowRemainsOpenAfterConsecutiveCopies() {
+    popUpWithMouse()
+    app.buttons["pin-window"].click()
+
+    for title in [copy2, copy1] {
+      scrollIntoViewIfNeeded(items[title])
+      // Command-click explicitly copies; ordinary pinned clicks now paste.
+      XCUIElement.perform(withKeyModifiers: .command) {
+        items[title].click()
+      }
+      assertPasteboardStringEquals(title)
+      XCTAssertTrue(app.dialogs.firstMatch.exists)
+      XCTAssertTrue(app.buttons["pin-window"].exists)
+    }
+
+    // Clicking the window again must restore keyboard input after yielding focus.
+    app.textFields.firstMatch.click()
+    search(copy2)
+    assertSearchFieldValue(copy2)
+  }
+
+  func testPinnedWindowCanCloseAndReopen() {
+    popUpWithMouse()
+    let pinButton = app.buttons["pin-window"]
+    let unpinnedLabel = pinButton.label
+    pinButton.click()
+    let pinnedLabel = pinButton.label
+
+    app.typeKey(.escape, modifierFlags: [])
+    assertPopupDismissed()
+    popUpWithMouse()
+    XCTAssertEqual(pinButton.label, pinnedLabel)
+
+    app.typeKey("c", modifierFlags: [.command, .shift])
+    assertPopupDismissed()
+    popUpWithMouse()
+    XCTAssertEqual(pinButton.label, pinnedLabel)
+
+    clickStatusItem()
+    assertPopupDismissed()
+    popUpWithMouse()
+    XCTAssertEqual(pinButton.label, pinnedLabel)
+
+    app.terminate()
+    app.launch()
+    popUpWithMouse()
+    XCTAssertEqual(pinButton.label, unpinnedLabel)
+  }
+
   private func popUpWithHotkey() {
     simulatePopupHotkey()
     waitUntilPoppedUp()

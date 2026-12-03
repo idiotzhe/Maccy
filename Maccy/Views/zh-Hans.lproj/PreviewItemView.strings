@@ -11,3 +11,5 @@
 "Size" = "文件大小:";
 "CopyExtractedText" = "复制提取的文本。";
 "EditItem" = "编辑项目";
+"PinWindow" = "窗口置顶";
+"UnpinWindow" = "取消窗口置顶";

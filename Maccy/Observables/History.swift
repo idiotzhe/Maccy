@@ -346,30 +346,56 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func select(_ item: HistoryItemDecorator?, flags modifierFlags: NSEvent.ModifierFlags) {
+  func select(
+    _ item: HistoryItemDecorator?,
+    flags modifierFlags: NSEvent.ModifierFlags,
+    paste: () -> Void = { Clipboard.shared.paste() }
+  ) {
     guard let item else {
       return
     }
 
     if modifierFlags.isEmpty {
-      AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
-      if Defaults[.pasteByDefault] {
-        Clipboard.shared.paste()
+      AppState.shared.popup.prepareForSelection()
+      if AppState.shared.popup.isPinned {
+        AppState.shared.popup.lastPinnedSelectedItemId = item.id
+        Clipboard.shared.pasteTemporarily(
+          item.item,
+          removeFormatting: Defaults[.removeFormattingByDefault],
+          paste: paste
+        )
+      } else {
+        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+        if Defaults[.pasteByDefault] {
+          paste()
+        }
       }
     } else {
       switch HistoryItemAction(modifierFlags) {
       case .copy:
-        AppState.shared.popup.close()
+        AppState.shared.popup.prepareForSelection()
+        if AppState.shared.popup.isPinned {
+          AppState.shared.popup.lastPinnedSelectedItemId = item.id
+        }
         Clipboard.shared.copy(item.item)
       case .paste:
-        AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
-        Clipboard.shared.paste()
+        AppState.shared.popup.prepareForSelection()
+        if AppState.shared.popup.isPinned {
+          AppState.shared.popup.lastPinnedSelectedItemId = item.id
+          Clipboard.shared.pasteTemporarily(item.item, paste: paste)
+        } else {
+          Clipboard.shared.copy(item.item)
+          paste()
+        }
       case .pasteWithoutFormatting:
-        AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item, removeFormatting: true)
-        Clipboard.shared.paste()
+        AppState.shared.popup.prepareForSelection()
+        if AppState.shared.popup.isPinned {
+          AppState.shared.popup.lastPinnedSelectedItemId = item.id
+          Clipboard.shared.pasteTemporarily(item.item, removeFormatting: true, paste: paste)
+        } else {
+          Clipboard.shared.copy(item.item, removeFormatting: true)
+          paste()
+        }
       case .unknown:
         return
       }
@@ -393,18 +419,18 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     logger.info("Copying \(item.item.title) from PasteStack")
 
     if modifierFlags.isEmpty {
-      AppState.shared.popup.close()
+      AppState.shared.popup.prepareForSelection()
       Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
     } else {
       switch HistoryItemAction(modifierFlags) {
       case .copy:
-        AppState.shared.popup.close()
+        AppState.shared.popup.prepareForSelection()
         Clipboard.shared.copy(item.item)
       case .paste:
-        AppState.shared.popup.close()
+        AppState.shared.popup.prepareForSelection()
         Clipboard.shared.copy(item.item)
       case .pasteWithoutFormatting:
-        AppState.shared.popup.close()
+        AppState.shared.popup.prepareForSelection()
         Clipboard.shared.copy(item.item, removeFormatting: true)
         Clipboard.shared.paste()
       case .unknown:

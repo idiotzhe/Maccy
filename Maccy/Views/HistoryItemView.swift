@@ -30,10 +30,15 @@ struct HistoryItemView: View {
     return ColorImage.from(item.title)
   }
 
+  private var isLastPinnedSelected: Bool {
+    appState.popup.isPinned && appState.popup.lastPinnedSelectedItemId == item.id
+  }
+
   private func performSelect() {
     if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)
     } else {
+      appState.navigator.selectWithoutScrolling(id: item.id)
       let flags = NSEvent.ModifierFlags.currentModifierFlags
       Task {
         appState.history.select(item, flags: flags)
@@ -51,6 +56,7 @@ struct HistoryItemView: View {
       attributedTitle: item.attributedTitle,
       shortcuts: item.shortcuts,
       isSelected: item.isSelected,
+      isLastClicked: isLastPinnedSelected,
       selectionIndex: item.multiSelectionIndex,
       selectionAppearance: selectionAppearance,
       accessibilityLabel: item.accessibilityLabel

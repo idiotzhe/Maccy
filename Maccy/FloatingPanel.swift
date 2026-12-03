@@ -1,16 +1,30 @@
 import Defaults
 import SwiftUI
 
+protocol WindowTitleDraggable: AnyObject {
+  func beginTitleDrag(with event: NSEvent)
+}
+
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
-class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
+class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate, WindowTitleDraggable {
   var isPresented: Bool = false
   var statusBarButton: NSStatusBarButton?
   let onClose: () -> Void
+  private var isDraggingByTitle = false
 
   override var isMovable: Bool {
-    get { Defaults[.popupPosition] != .statusItem }
+    get { isDraggingByTitle || AppState.shared.popup.isPinned || Defaults[.popupPosition] != .statusItem }
     set {}
+  }
+
+  func beginTitleDrag(with event: NSEvent) {
+    isDraggingByTitle = true
+    defer {
+      isDraggingByTitle = false
+    }
+    performDrag(with: event)
+    saveWindowPosition()
   }
 
   init(
@@ -98,6 +112,24 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
         self.statusBarButton?.isHighlighted = true
       }
     }
+  }
+
+  func releaseKeyboardFocus() {
+    guard isPresented, isKeyWindow else { return }
+
+    // Ordering out releases the nonactivating panel's keyboard focus back to the
+    // active application. Ordering front again keeps it visible without taking focus.
+    orderOut(nil)
+    orderFrontRegardless()
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    // Handle the first click as an action as well as restoring focus. SwiftUI's
+    // gesture views otherwise consume it solely to reactivate the panel.
+    if event.type == .leftMouseDown && AppState.shared.popup.isPinned && !isKeyWindow {
+      makeKey()
+    }
+    super.sendEvent(event)
   }
 
   func verticallyResize(to newHeight: CGFloat) {
@@ -204,13 +236,16 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   func windowDidResignKey(_ notification: Notification) {
     AppState.shared.preview.disableAutoOpen()
+    if AppState.shared.popup.isPinned {
+      AppState.shared.popup.reset()
+    }
   }
 
   // Close automatically when out of focus, e.g. outside click.
   override func resignKey() {
     super.resignKey()
     // Don't hide while a modal interaction from this panel is active.
-    if NSApp.alertWindow == nil && !AppState.shared.suppressPopupAutoClose {
+    if NSApp.alertWindow == nil && !AppState.shared.suppressPopupAutoClose && !AppState.shared.popup.isPinned {
       close()
     }
   }
@@ -222,6 +257,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
+    appState.popup.lastPinnedSelectedItemId = nil
     isPresented = false
     statusBarButton?.isHighlighted = false
     onClose()

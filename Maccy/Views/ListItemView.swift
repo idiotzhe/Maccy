@@ -37,6 +37,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
   var isSelected: Bool
+  var isLastClicked: Bool = false
   var selectionIndex: Int?
   var help: LocalizedStringKey?
   var selectionAppearance: SelectionAppearance = .none
@@ -51,6 +52,16 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   // Use the same selection number for the visible badge and accessibility value.
   private var displaySelectionIndex: String? {
     selectionIndex.map { "\($0 + 1)" }
+  }
+
+  private var backgroundColor: Color {
+    if isSelected {
+      return Color.accentColor.opacity(0.8)
+    } else if isLastClicked {
+      return Color.accentColor.opacity(0.14)
+    } else {
+      return .white.opacity(0.001)
+    }
   }
 
   var body: some View {
@@ -104,6 +115,13 @@ struct ListItemView<Title: View, ID: Hashable>: View {
             .accessibilityHidden(true)
         }
 
+        if isLastClicked {
+          Image(systemName: "checkmark")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(isSelected ? Color.white.opacity(0.9) : Color.accentColor)
+            .accessibilityHidden(true)
+        }
+
         if !shortcuts.isEmpty {
           ZStack(alignment: .trailing) {
             ForEach(shortcuts) { shortcut in
@@ -125,9 +143,18 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     // macOS 26 broke hovering if no background is present.
     // The slight opcaity white background is a workaround
     .background(
-      isSelected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
+      backgroundColor,
       in: selectionAppearance.rect(cornerRadius: Popup.cornerRadius)
     )
+    .overlay(alignment: .leading) {
+      if isLastClicked {
+        Capsule()
+          .fill(isSelected ? Color.white.opacity(0.9) : Color.accentColor)
+          .frame(width: 3)
+          .padding(.vertical, 3)
+          .padding(.leading, 1)
+      }
+    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])

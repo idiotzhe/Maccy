@@ -21,6 +21,20 @@ struct HeaderView: View {
         .padding(.horizontal, Popup.horizontalPadding)
 
         ToolbarButton {
+          appState.popup.isPinned.toggle()
+        } label: {
+          Image(systemName: appState.popup.isPinned ? "pin.fill" : "pin")
+            .foregroundStyle(appState.popup.isPinned ? Color.accentColor : Color.primary)
+        }
+        .shortcutKeyHelp(
+          key: appState.popup.isPinned ? "UnpinWindow" : "PinWindow",
+          tableName: "PreviewItemView"
+        )
+        .accessibilityAddTraits(appState.popup.isPinned ? .isSelected : [])
+        .accessibilityIdentifier("pin-window")
+        .padding(.trailing, Popup.horizontalSeparatorPadding)
+
+        ToolbarButton {
           controller.togglePreview()
         } label: {
           Image(
@@ -34,6 +48,7 @@ struct HeaderView: View {
           tableName: "PreviewItemView",
           replacementKey: "previewKey"
         )
+        .accessibilityIdentifier("toggle-preview")
         .padding(.trailing, Popup.horizontalPadding)
       }
       .opacity(appState.searchVisible ? 1 : 0)
