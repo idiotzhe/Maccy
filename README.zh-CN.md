@@ -159,3 +159,29 @@ defaults write org.p0deje.Maccy showFooter 1
 ## 许可证
 
 [MIT](./LICENSE)
+
+## 定制分支：同步上游更新与本地构建
+
+本 Fork 在 `custom` 分支维护自定义功能（窗口置顶、置顶临时直接粘贴、上次点击记录标识、拖拽标题移动窗口，完整清单见 [CUSTOM_CHANGES.md](./CUSTOM_CHANGES.md)），并通过 `rebase` 保持在最新 `upstream/master` 之上。
+
+```bash
+# 拉取上游更新 -> rebase 保留定制修改 -> 跑单测 -> 编译签名并替换 /Applications/Maccy.app
+./scripts/sync_and_build.sh
+
+# 同步、构建、替换并推送最新的 master 和 custom 分支到个人 GitHub Fork
+./scripts/sync_and_build.sh --push
+
+# 仅本地编译签名并替换（不同步上游；可加 --skip-tests 跳过单元测试）
+./scripts/sync_and_build.sh --build-only
+```
+
+如果 `git rebase upstream/master` 遇到冲突：
+
+```bash
+# 解决冲突文件后继续
+git add <已解决的文件>
+git rebase --continue
+./scripts/sync_and_build.sh --build-only
+```
+
+> **提示**：本地构建使用 ad-hoc 签名，若更新替换后无法自动粘贴，可执行 `tccutil reset Accessibility org.p0deje.Maccy`，并在「系统设置 → 隐私与安全性 → 辅助功能」中重新添加 `/Applications/Maccy.app`。

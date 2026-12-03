@@ -170,3 +170,29 @@ Also, I wanted to learn Swift and get acquainted with macOS application developm
 ## License
 
 [MIT](./LICENSE)
+
+## Custom Fork: Sync Upstream & Build
+
+This fork maintains custom features (window pinning, transient direct paste, last-clicked marker, title-bar dragging; see [CUSTOM_CHANGES.md](./CUSTOM_CHANGES.md)) on the `custom` branch rebased on top of `upstream/master`.
+
+```bash
+# Sync upstream updates, rebase custom changes, run tests, build & install /Applications/Maccy.app
+./scripts/sync_and_build.sh
+
+# Sync, build, install, and push updated master & custom branches to origin
+./scripts/sync_and_build.sh --push
+
+# Build & install locally without syncing upstream (add --skip-tests to skip unit tests)
+./scripts/sync_and_build.sh --build-only
+```
+
+If `git rebase upstream/master` pauses on a conflict:
+
+```bash
+# After resolving the conflicting file(s)
+git add <resolved-files>
+git rebase --continue
+./scripts/sync_and_build.sh --build-only
+```
+
+> **Note**: Because local builds use ad-hoc signing, if auto-paste stops working after an update, run `tccutil reset Accessibility org.p0deje.Maccy` and re-add `/Applications/Maccy.app` in **System Settings → Privacy & Security → Accessibility**.
